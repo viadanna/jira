@@ -67,6 +67,11 @@ EOM
 
 Then use `jira login` to authenticate yourself as $USER. To change your username, use the `-u` CLI flag or set `user:` in your config.yml
 
+If the endpoint requires a proxy API key, set `proxy_api_key: YOUR_KEY` in
+`.jira.d/config.yml`. The key is sent as `X-Api-Key` on requests to the
+configured endpoint's origin, including login requests. Protect the config
+file as it contains a secret.
+
 ### Dynamic Configuration
 
 If the **.jira.d/config.yml** file is executable, then **go-jira** will attempt to execute the file and use the stdout for configuration.  You can use this to customize templates or other overrides depending on what type of operation you are running.  For example if you would like to use the "table" template when ever you run `jira ls`, then you can create a template like this:

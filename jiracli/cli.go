@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/ioutil"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"reflect"
@@ -90,6 +91,9 @@ type GlobalOptions struct {
 
 	// PasswordName is the the name of the password key entry stored used with PasswordSource `pass`.
 	PasswordName figtree.StringOption `yaml:"password-name,omitempty" json:"password-name,omitempty"`
+
+	// ProxyAPIKey is sent to the configured endpoint in the X-Api-Key header.
+	ProxyAPIKey figtree.StringOption `yaml:"proxy_api_key,omitempty" json:"proxy_api_key,omitempty"`
 
 	// Quiet will lower the defalt log level to suppress the standard output for commands
 	Quiet figtree.BoolOption `yaml:"quiet,omitempty" json:"quiet,omitempty"`
@@ -227,6 +231,9 @@ func register(app *kingpin.Application, o *oreo.Client, fig *figtree.FigTree) {
 		cmd := appOrCmd.Command(commandFields[len(commandFields)-1], copy.Entry.Help)
 		LoadConfigs(cmd, fig, &globals)
 		cmd.PreAction(func(_ *kingpin.ParseContext) error {
+			if transport, ok := o.Transport.(*proxyAPIKeyTransport); ok {
+				o = o.WithTransport(transport.base)
+			}
 			if globals.Insecure.Value {
 				transport := &http.Transport{
 					Proxy: http.ProxyFromEnvironment,
@@ -240,6 +247,20 @@ func register(app *kingpin.Application, o *oreo.Client, fig *figtree.FigTree) {
 				o = o.WithTransport(unixProxy(globals.UnixProxy.Value))
 			} else if globals.SocksProxy.Value != "" {
 				o = o.WithTransport(socksProxy(globals.SocksProxy.Value))
+			}
+			if globals.ProxyAPIKey.Value != "" {
+				endpoint, err := url.Parse(globals.Endpoint.Value)
+				if err != nil {
+					return fmt.Errorf("invalid endpoint: %v", err)
+				}
+				if endpoint.Scheme == "" || endpoint.Host == "" {
+					return fmt.Errorf("invalid endpoint %q: expected an absolute URL", globals.Endpoint.Value)
+				}
+				base := o.Transport
+				if base == nil {
+					base = http.DefaultTransport
+				}
+				o = o.WithTransport(&proxyAPIKeyTransport{base: base, endpoint: endpoint, key: globals.ProxyAPIKey.Value})
 			}
 			if globals.AuthMethodIsToken() {
 				o = o.WithCookieFile("")
