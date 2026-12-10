@@ -78,7 +78,9 @@ func (j *Jira) Search(sp SearchProvider, opts ...SearchOpt) (*jiradata.SearchRes
 }
 
 type searchConfig struct {
-	autoPaginate bool
+	autoPaginate        bool
+	deploymentType      string
+	deploymentTypeIsSet bool
 }
 
 type SearchOpt func(*searchConfig)
@@ -86,6 +88,13 @@ type SearchOpt func(*searchConfig)
 func WithAutoPagination() SearchOpt {
 	return func(c *searchConfig) {
 		c.autoPaginate = true
+	}
+}
+
+func WithDeploymentType(deploymentType string) SearchOpt {
+	return func(c *searchConfig) {
+		c.deploymentType = deploymentType
+		c.deploymentTypeIsSet = true
 	}
 }
 
@@ -108,7 +117,11 @@ func Search(ua HttpClient, endpoint string, sp SearchProvider, opts ...SearchOpt
 		if err != nil {
 			return nil, err
 		}
-		uri := URLJoin(endpoint, "rest/api/3/search/jql")
+		searchPath := "rest/api/3/search/jql"
+		if c.deploymentTypeIsSet && !strings.EqualFold(c.deploymentType, "cloud") {
+			searchPath = "rest/api/2/search"
+		}
+		uri := URLJoin(endpoint, searchPath)
 		resp, err := ua.Post(uri, "application/json", bytes.NewBuffer(encoded))
 		if err != nil {
 			return nil, err
